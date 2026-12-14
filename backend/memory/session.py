@@ -116,10 +116,19 @@ class SessionMemory:
         # 自动压缩
         if enable_compression:
             from .compression import compress_context
+            from agent.llm_client import LLMClient
+            
+            # 创建 LLM 客户端用于生成摘要
+            try:
+                llm = LLMClient()
+            except Exception:
+                llm = None
+            
             context, result = compress_context(
                 context,
                 max_tokens=max_tokens,
                 threshold_ratio=threshold_ratio,
+                llm_client=llm,
             )
             
             if result.summary:
