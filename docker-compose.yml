@@ -3,53 +3,79 @@ version: '3.8'
 services:
   postgres:
     image: pgvector/pgvector:pg16
-    container_name: zhishi-postgres
+    container_name: knowledge-postgres
     environment:
-      POSTGRES_USER: zhishi
-      POSTGRES_PASSWORD: zhishi123
-      POSTGRES_DB: zhishi_agent
-    ports:
-      - "5436:5432"
+      POSTGRES_USER: ${POSTGRES_USER:-knowledge}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
+      POSTGRES_DB: ${POSTGRES_DB:-knowledge_agent}
+    # 不要暴露数据库端口到外部，仅容器内部访问
+    # ports:
+    #   - "5432:5432"
+    expose:
+      - "5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U zhishi -d zhishi_agent"]
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-knowledge} -d ${POSTGRES_DB:-knowledge_agent}"]
       interval: 5s
       timeout: 5s
       retries: 5
+    # 限制资源
+    deploy:
+      resources:
+        limits:
+          memory: 1G
+    # 仅允许后端服务访问
+    networks:
+      - internal
 
   backend:
     build:
       context: ./backend
       dockerfile: Dockerfile
-    container_name: zhishi-backend
+    container_name: knowledge-backend
     ports:
-      - "8000:8000"
+      - "${BACKEND_PORT:-8000}:8000"
     environment:
-      DATABASE_URL: postgresql://zhishi:zhishi123@postgres:5432/zhishi_agent
-      EMBEDDING_API_KEY: ${EMBEDDING_API_KEY}
-      EMBEDDING_BASE_URL: ${EMBEDDING_BASE_URL}
-      EMBEDDING_MODEL: ${EMBEDDING_MODEL}
-      LLM_API_KEY: ${LLM_API_KEY}
-      LLM_BASE_URL: ${LLM_BASE_URL}
-      LLM_MODEL: ${LLM_MODEL}
+      DATABASE_URL: postgresql://${POSTGRES_USER:-knowledge}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-knowledge_agent}
+      LLM_API_KEY: ${LLM_API_KEY:?LLM_API_KEY is required}
+      LLM_BASE_URL: ${LLM_BASE_URL:-https://api.deepseek.com/v1}
+      LLM_MODEL: ${LLM_MODEL:-deepseek-chat}
+      EMBEDDING_MODEL: ${EMBEDDING_MODEL:-Qwen/Qwen3-Embedding-0.6B}
     depends_on:
       postgres:
         condition: service_healthy
     volumes:
-      - ./backend:/app
+      - ./backend/data:/app/data
+    networks:
+      - internal
+      - external
+    # 限制资源
+    deploy:
+      resources:
+        limits:
+          memory: 4G
 
   frontend:
     build:
       context: ./frontend
       dockerfile: Dockerfile
-    container_name: zhishi-frontend
+    container_name: knowledge-frontend
     ports:
-      - "3000:3000"
+      - "${FRONTEND_PORT:-3000}:3000"
     environment:
-      NEXT_PUBLIC_API_URL: http://localhost:8000
+      NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:8000}
     depends_on:
       - backend
+    networks:
+      - external
+
+networks:
+  internal:
+    # 内部网络，数据库仅在此网络中可访问
+    internal: true
+  external:
+    # 外部网络，后端和前端可被外部访问
 
 volumes:
   pgdata:
