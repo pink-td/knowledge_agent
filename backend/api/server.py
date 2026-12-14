@@ -315,7 +315,12 @@ async def upload_document(file: UploadFile = File(...)):
         raise HTTPException(status_code=400, detail="文件名不能为空")
 
     suffix = Path(file.filename).suffix.lower()
-    if suffix not in [".pdf", ".docx", ".doc", ".txt", ".md"]:
+    if suffix not in [".pdf", ".docx", ".txt", ".md"]:
+        if suffix == ".doc":
+            raise HTTPException(
+                status_code=400,
+                detail="不支持旧版 Word 格式 (.doc)。请转换为 .docx 格式后上传。"
+            )
         raise HTTPException(status_code=400, detail=f"不支持的文件类型: {suffix}")
 
     task_id = uuid.uuid4().hex

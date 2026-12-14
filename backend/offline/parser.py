@@ -26,7 +26,9 @@ def clean_text(text: str) -> str:
 class DocumentParser:
     """文档解析器"""
     
-    SUPPORTED_EXTENSIONS = [".pdf", ".docx", ".doc", ".txt", ".md"]
+    SUPPORTED_EXTENSIONS = [".pdf", ".docx", ".txt", ".md"]
+    # 注意: .doc 是旧版 Word 二进制格式，python-docx 不支持
+    # 请将 .doc 转换为 .docx 后上传
     
     def parse(self, file_path: Path) -> Dict:
         """
@@ -40,12 +42,19 @@ class DocumentParser:
         """
         suffix = file_path.suffix.lower()
         
+        # 检查 .doc 格式（不支持）
+        if suffix == ".doc":
+            raise ValueError(
+                f"不支持旧版 Word 格式 (.doc)。请将文档转换为 .docx 格式后上传。\n"
+                f"转换方法：用 Microsoft Word 或 LibreOffice 打开后另存为 .docx"
+            )
+        
         if suffix not in self.SUPPORTED_EXTENSIONS:
             raise ValueError(f"不支持的文件类型: {suffix}，支持的类型: {self.SUPPORTED_EXTENSIONS}")
         
         if suffix == ".pdf":
             return self._parse_pdf(file_path)
-        elif suffix in [".docx", ".doc"]:
+        elif suffix == ".docx":
             return self._parse_word(file_path)
         elif suffix in [".txt", ".md"]:
             return self._parse_text(file_path)
