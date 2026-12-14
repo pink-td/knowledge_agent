@@ -1,0 +1,192 @@
+"""
+文档解析模块
+支持 PDF、Word、TXT、Markdown 格式
+"""
+
+from pathlib import Path
+from typing import Dict, List, Optional
+import logging
+import re
+
+logger = logging.getLogger(__name__)
+
+
+def clean_text(text: str) -> str:
+    """清理文本，移除不可见字符"""
+    if not text:
+        return ""
+    # 移除 NUL 字符和其他控制字符（保留换行和制表符）
+    text = text.replace('\x00', '')  # NUL
+    text = re.sub(r'[\x01-\x08\x0b\x0c\x0e-\x1f\x7f]', '', text)
+    # 移除多余的空白
+    text = re.sub(r'[\u200b\u200c\u200d\ufeff]', '', text)  # 零宽字符
+    return text.strip()
+
+
+class DocumentParser:
+    """文档解析器"""
+    
+    SUPPORTED_EXTENSIONS = [".pdf", ".docx", ".doc", ".txt", ".md"]
+    
+    def parse(self, file_path: Path) -> Dict:
+        """
+        解析文档
+        
+        Args:
+            file_path: 文档路径
+        
+        Returns:
+            解析结果，包含页面列表和元数据
+        """
+        suffix = file_path.suffix.lower()
+        
+        if suffix not in self.SUPPORTED_EXTENSIONS:
+            raise ValueError(f"不支持的文件类型: {suffix}，支持的类型: {self.SUPPORTED_EXTENSIONS}")
+        
+        if suffix == ".pdf":
+            return self._parse_pdf(file_path)
+        elif suffix in [".docx", ".doc"]:
+            return self._parse_word(file_path)
+        elif suffix in [".txt", ".md"]:
+            return self._parse_text(file_path)
+        else:
+            raise ValueError(f"未实现的解析器: {suffix}")
+    
+    def _parse_pdf(self, file_path: Path) -> Dict:
+        """解析 PDF 文件"""
+        try:
+            import pypdf
+        except ImportError:
+            raise ImportError("请安装 pypdf: pip install pypdf")
+        
+        pages = []
+        total_pages = 0
+        
+        try:
+            with open(file_path, "rb") as f:
+                reader = pypdf.PdfReader(f)
+                total_pages = len(reader.pages)
+                
+                for i, page in enumerate(reader.pages):
+                    try:
+                        text = page.extract_text()
+                        # 清理文本
+                        text = clean_text(text)
+                        if text:
+                            pages.append({
+                                "page_number": i + 1,
+                                "content": text,
+                                "section_title": None
+                            })
+                    except Exception as e:
+                        logger.warning(f"PDF 第 {i+1} 页解析失败: {e}")
+                        continue
+        except Exception as e:
+            logger.error(f"PDF 解析失败: {e}")
+            raise
+        
+        logger.info(f"PDF 解析完成: {file_path.name}, 共 {len(pages)} 页有内容")
+        
+        return {
+            "pages": pages,
+            "total_pages": total_pages,
+            "file_type": "pdf"
+        }
+    
+    def _parse_word(self, file_path: Path) -> Dict:
+        """解析 Word 文件"""
+        try:
+            from docx import Document
+        except ImportError:
+            raise ImportError("请安装 python-docx: pip install python-docx")
+        
+        doc = Document(str(file_path))
+        
+        pages = []
+        current_section = None
+        content_buffer = []
+        page_number = 1
+        
+        for para in doc.paragraphs:
+            text = clean_text(para.text)
+            if not text:
+                continue
+            
+            # 简单的章节识别（根据样式）
+            if para.style.name.startswith("Heading"):
+                if content_buffer:
+                    pages.append({
+                        "page_number": page_number,
+                        "content": "\n".join(content_buffer),
+                        "section_title": current_section
+                    })
+                    page_number += 1
+                    content_buffer = []
+                
+                current_section = text
+            else:
+                content_buffer.append(text)
+        
+        if content_buffer:
+            pages.append({
+                "page_number": page_number,
+                "content": "\n".join(content_buffer),
+                "section_title": current_section
+            })
+        
+        logger.info(f"Word 解析完成: {file_path.name}, 共 {len(pages)} 段")
+        
+        return {
+            "pages": pages,
+            "total_pages": len(pages),
+            "file_type": "docx"
+        }
+    
+    def _parse_text(self, file_path: Path) -> Dict:
+        """解析纯文本文件"""
+        # 尝试多种编码
+        encodings = ['utf-8', 'utf-8-sig', 'gbk', 'gb2312', 'latin-1']
+        content = None
+        
+        for encoding in encodings:
+            try:
+                with open(file_path, "r", encoding=encoding) as f:
+                    content = f.read()
+                break
+            except UnicodeDecodeError:
+                continue
+        
+        if content is None:
+            # 使用二进制模式读取并清理
+            with open(file_path, "rb") as f:
+                raw = f.read()
+            content = raw.decode('utf-8', errors='ignore')
+        
+        content = clean_text(content)
+        
+        # 按段落分割
+        paragraphs = [p.strip() for p in content.split("\n\n") if p.strip()]
+        
+        pages = []
+        for i, para in enumerate(paragraphs):
+            if para:
+                pages.append({
+                    "page_number": i + 1,
+                    "content": para,
+                    "section_title": None
+                })
+        
+        if not pages:
+            pages = [{
+                "page_number": 1,
+                "content": content,
+                "section_title": None
+            }]
+        
+        logger.info(f"文本解析完成: {file_path.name}, 共 {len(pages)} 段")
+        
+        return {
+            "pages": pages,
+            "total_pages": len(pages),
+            "file_type": file_path.suffix.lower().replace(".", "")
+        }
