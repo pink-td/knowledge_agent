@@ -107,6 +107,7 @@ class DocumentParser:
         content_buffer = []
         page_number = 1
         
+        # 解析段落
         for para in doc.paragraphs:
             text = clean_text(para.text)
             if not text:
@@ -117,6 +118,62 @@ class DocumentParser:
                 if content_buffer:
                     pages.append({
                         "page_number": page_number,
+                        "content": "\n".join(content_buffer),
+                        "section_title": current_section
+                    })
+                    page_number += 1
+                    content_buffer = []
+                
+                current_section = text
+            else:
+                content_buffer.append(text)
+        
+        # 解析表格
+        for table in doc.tables:
+            table_text = self._extract_table_text(table)
+            if table_text:
+                content_buffer.append(table_text)
+        
+        if content_buffer:
+            pages.append({
+                "page_number": page_number,
+                "content": "\n".join(content_buffer),
+                "section_title": current_section
+            })
+        
+        # 如果完全没有内容，记录警告
+        if not pages:
+            logger.warning(f"Word 文档解析结果为空: {file_path.name}")
+            # 返回空结果，而不是报错
+            pages = [{
+                "page_number": 1,
+                "content": "",
+                "section_title": None
+            }]
+        
+        logger.info(f"Word 解析完成: {file_path.name}, 共 {len(pages)} 段")
+        
+        return {
+            "pages": pages,
+            "total_pages": len(pages),
+            "file_type": "docx"
+        }
+    
+    def _extract_table_text(self, table) -> str:
+        """提取表格文本"""
+        rows = []
+        for row in table.rows:
+            cells = []
+            for cell in row.cells:
+                cell_text = clean_text(cell.text).strip()
+                if cell_text:
+                    cells.append(cell_text)
+            if cells:
+                rows.append(" | ".join(cells))
+        
+        if rows:
+            return "\n".join(rows)
+        return ""
                         "content": "\n".join(content_buffer),
                         "section_title": current_section
                     })
