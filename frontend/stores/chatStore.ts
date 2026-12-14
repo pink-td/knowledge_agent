@@ -43,6 +43,7 @@ interface ChatState {
   renameConversation: (id: string, title: string) => void;
 
   addMessage: (message: Omit<Message, 'id' | 'timestamp'>) => void;
+  addMessageToConversation: (conversationId: string, message: Omit<Message, 'id' | 'timestamp'>) => void;
   setLoading: (loading: boolean) => void;
   setError: (error: string | null) => void;
   clearCurrentConversation: () => void;
@@ -143,6 +144,41 @@ export const useChatStore = create<ChatState>()(
           return {
             conversations: state.conversations.map((c) => {
               if (c.id !== currentId) return c;
+
+              const newMessages = [
+                ...c.messages,
+                { ...message, id: generateId(), timestamp: Date.now() },
+              ];
+
+              const newTitle =
+                c.messages.length === 0 && message.role === 'user'
+                  ? extractTitle(message.content)
+                  : c.title;
+
+              return {
+                ...c,
+                title: newTitle,
+                messages: newMessages,
+                updatedAt: Date.now(),
+              };
+            }),
+          };
+        }),
+
+      // 添加消息到指定会话（解决并发切换会话的问题）
+      addMessageToConversation: (conversationId, message) =>
+        set((state) => {
+          // 检查会话是否存在
+          const conv = state.conversations.find((c) => c.id === conversationId);
+          if (!conv) {
+            // 会话已被删除，丢弃消息
+            console.warn(`会话 ${conversationId} 不存在，消息被丢弃`);
+            return state;
+          }
+
+          return {
+            conversations: state.conversations.map((c) => {
+              if (c.id !== conversationId) return c;
 
               const newMessages = [
                 ...c.messages,

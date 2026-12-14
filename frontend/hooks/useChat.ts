@@ -10,6 +10,7 @@ export function useChat() {
   const {
     getMessages,
     addMessage,
+    addMessageToConversation,
     setError,
     clearCurrentConversation,
     createConversation,
@@ -32,8 +33,8 @@ export function useChat() {
       convId = createConversation();
     }
 
-    // 添加用户消息
-    addMessage({ role: 'user', content: content.trim() });
+    // 添加用户消息到指定会话
+    addMessageToConversation(convId, { role: 'user', content: content.trim() });
 
     // 开始流式
     startStreaming();
@@ -66,8 +67,8 @@ export function useChat() {
         onDone: () => {},
       }, convId);  // <-- 传递 convId
 
-      // 提交最终消息
-      addMessage({
+      // 提交最终消息到指定会话（使用请求开始时的 convId）
+      addMessageToConversation(convId, {
         role: 'assistant',
         content: finalAnswer || '（未生成内容）',
         sources: finalSources,
@@ -76,7 +77,7 @@ export function useChat() {
     } catch (err) {
       const message = err instanceof Error ? err.message : '发送失败';
       setError(message);
-      addMessage({
+      addMessageToConversation(convId, {
         role: 'assistant',
         content: `抱歉，处理您的请求时出错了：${message}`,
       });
@@ -87,6 +88,7 @@ export function useChat() {
     loading,
     currentConversationId,
     addMessage,
+    addMessageToConversation,
     setError,
     createConversation,
     startStreaming,
