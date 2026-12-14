@@ -207,6 +207,12 @@ export const useChatStore = create<ChatState>()(
         set((state) => {
           const currentId = state.currentConversationId;
           if (!currentId) return state;
+          
+          // 异步删除服务端会话记忆
+          const apiBase = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000';
+          fetch(`${apiBase}/sessions/${currentId}`, { method: 'DELETE' })
+            .catch(err => console.warn('删除服务端会话失败:', err));
+          
           return {
             streaming: { ...emptyStreaming },
             conversations: state.conversations.map((c) =>
