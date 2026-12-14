@@ -36,6 +36,8 @@ class SearchKBOutput(BaseModel):
     results: List[SourceResult] = Field(default_factory=list, description="检索结果列表")
     has_result: bool = Field(description="是否有结果")
     query: str = Field(description="原始查询")
+    error: Optional[str] = Field(default=None, description="错误信息，仅当检索失败时有值")
+    is_error: bool = Field(default=False, description="是否发生错误")
 
 
 # ==================== 工具定义 ====================
@@ -143,7 +145,9 @@ class SearchKBTool:
             return SearchKBOutput(
                 results=[],
                 has_result=False,
-                query=query
+                query=query,
+                error=str(e),
+                is_error=True
             )
 
 

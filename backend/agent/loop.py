@@ -154,17 +154,39 @@ class AgentLoop:
                     tool_func = self.tools[tool_name]["function"]
                     tool_result = tool_func(**tool_args)
                     
+                    # 检查是否发生错误
+                    is_error = tool_result.get("is_error", False)
+                    error_msg = tool_result.get("error")
+                    
                     # 记录工具结果
-                    result_summary = {
-                        "has_result": tool_result.get("has_result", False),
-                        "result_count": len(tool_result.get("results", []))
-                    }
-                    thinking_steps.append({
-                        "type": "tool_result",
-                        "content": f"检索到 {result_summary['result_count']} 条结果",
-                        "tool_name": tool_name,
-                        "tool_result": result_summary
-                    })
+                    if is_error:
+                        result_summary = {
+                            "has_result": False,
+                            "error": error_msg
+                        }
+                        thinking_steps.append({
+                            "type": "tool_result",
+                            "content": f"检索失败: {error_msg}",
+                            "tool_name": tool_name,
+                            "tool_result": result_summary
+                        })
+                        # 错误情况：告知 LLM 检索失败
+                        messages.append({
+                            "role": "tool",
+                            "tool_call_id": tool_call.id,
+                            "content": f"检索失败: {error_msg}。请告知用户检索服务暂时不可用，建议稍后重试。"
+                        })
+                    else:
+                        result_summary = {
+                            "has_result": tool_result.get("has_result", False),
+                            "result_count": len(tool_result.get("results", []))
+                        }
+                        thinking_steps.append({
+                            "type": "tool_result",
+                            "content": f"检索到 {result_summary['result_count']} 条结果",
+                            "tool_name": tool_name,
+                            "tool_result": result_summary
+                        })
                     
                     # 提取来源信息
                     if tool_name == "search_knowledge_base" and tool_result.get("has_result"):
@@ -316,18 +338,37 @@ class AgentLoop:
                     tool_func = self.tools[tool_name]["function"]
                     tool_result = tool_func(**tool_args)
                     
-                    result_summary = {
-                        "has_result": tool_result.get("has_result", False),
-                        "result_count": len(tool_result.get("results", []))
-                    }
-                    result_step = {
-                        "type": "tool_result",
-                        "content": f"检索到 {result_summary['result_count']} 条结果",
-                        "tool_name": tool_name,
-                        "tool_result": result_summary
-                    }
-                    thinking_steps.append(result_step)
-                    emit({"type": "thinking", "step": result_step})
+                    # 检查是否发生错误
+                    is_error = tool_result.get("is_error", False)
+                    error_msg = tool_result.get("error")
+                    
+                    if is_error:
+                        result_step = {
+                            "type": "tool_result",
+                            "content": f"检索失败: {error_msg}",
+                            "tool_name": tool_name,
+                            "tool_result": {"error": error_msg}
+                        }
+                        thinking_steps.append(result_step)
+                        emit({"type": "thinking", "step": result_step})
+                        messages.append({
+                            "role": "tool",
+                            "tool_call_id": tool_call.id,
+                            "content": f"检索失败: {error_msg}。请告知用户检索服务暂时不可用，建议稍后重试。"
+                        })
+                    else:
+                        result_summary = {
+                            "has_result": tool_result.get("has_result", False),
+                            "result_count": len(tool_result.get("results", []))
+                        }
+                        result_step = {
+                            "type": "tool_result",
+                            "content": f"检索到 {result_summary['result_count']} 条结果",
+                            "tool_name": tool_name,
+                            "tool_result": result_summary
+                        }
+                        thinking_steps.append(result_step)
+                        emit({"type": "thinking", "step": result_step})
                     
                     if tool_name == "search_knowledge_base" and tool_result.get("has_result"):
                         for src in tool_result.get("results", []):
