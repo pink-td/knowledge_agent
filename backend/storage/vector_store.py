@@ -123,6 +123,22 @@ class VectorStore:
         finally:
             session.close()
     
+    def get_document_info(self, doc_id: str) -> Optional[Dict]:
+        """获取文档信息（包括 metadata）"""
+        session = self.get_session()
+        try:
+            doc = session.query(Document).filter(Document.id == doc_id).first()
+            if not doc:
+                return None
+            return {
+                "id": doc.id,
+                "filename": doc.filename,
+                "status": doc.status,
+                "metadata": doc.doc_metadata or {},
+            }
+        finally:
+            session.close()
+    
     def delete_document(self, doc_id: str) -> bool:
         """删除文档及其片段"""
         session = self.get_session()

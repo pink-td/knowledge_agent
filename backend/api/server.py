@@ -455,14 +455,48 @@ async def get_task_status(task_id: str):
 async def delete_document(document_id: str):
     logger.info(f"收到删除请求: {document_id}")
     try:
-        # 先删除磁盘文件
+        # 先获取文档信息（包括 metadata）
+        def _get_info():
+            return vector_store.get_document_info(document_id)
+        doc_info = await asyncio.to_thread(_get_info)
+        
+        files_deleted = []
+        
+        if doc_info:
+            # 从 metadata 获取 stored_path 并删除
+            metadata = doc_info.get("metadata", {})
+            stored_path = metadata.get("stored_path")
+            
+            if stored_path:
+                from pathlib import Path
+                file_path = Path(stored_path)
+                if file_path.exists():
+                    # 删除文件所在目录
+                    parent_dir = file_path.parent
+                    shutil.rmtree(parent_dir, ignore_errors=True)
+                    files_deleted.append(str(parent_dir))
+                    logger.info(f"已删除文件目录: {parent_dir}")
+        
+        # 尝试删除 document_id 目录（兼容旧数据）
         doc_dir = UPLOAD_PATH / document_id
         if doc_dir.exists():
             shutil.rmtree(doc_dir, ignore_errors=True)
-
+            files_deleted.append(str(doc_dir))
+            logger.info(f"已删除 document_id 目录: {doc_dir}")
+        
+        # 删除数据库记录
         success = await asyncio.to_thread(vector_store.delete_document, document_id)
+        
         if success:
-            return DeleteResponse(success=True, message="文档删除成功")
+            if files_deleted:
+                return DeleteResponse(success=True, message=f"文档删除成功，已清理 {len(files_deleted)} 个文件目录")
+            else:
+                return DeleteResponse(success=True, message="文档删除成功")
+        
+        # 数据库中无记录，但可能清理了孤儿文件
+        if files_deleted:
+            return DeleteResponse(success=True, message=f"已清理孤儿文件，共 {len(files_deleted)} 个目录")
+        
         return DeleteResponse(success=False, message="文档不存在")
     except Exception as e:
         logger.error(f"文档删除失败: {e}")
